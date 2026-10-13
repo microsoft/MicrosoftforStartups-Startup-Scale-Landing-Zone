@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "migration": {
+    "sourceRepository": "https://github.com/ricmmartins/sslz",
+    "sourceBranch": "main",
+    "sourceCommit": "294a0af7c1dd43fc6eec305aa783e412eb82076a",
+    "targetRepository": "https://github.com/microsoft/MicrosoftforStartups-Startup-Scale-Landing-Zone",
+    "targetBranch": "main",
+    "classification": "non-production-sample"
+  },
+  "deferred": {
+    "agentAwareBranch": "agent-aware",
+    "agentAwareCommit": "362dd43ca4e0991e00f4b2c8454ba4a4bd0b0670",
+    "reason": "Agent-aware content requires a separate review after the classic migration is approved."
+  },
+  "excludedSourcePaths": [
+    "CNAME",
+    "presentation/",
+    "use-sslz-agent.md",
+    ".github/classic-baseline-manifest.json",
+    "scripts/validate-classic-baseline.mjs",
+    "tests/classic-baseline-manifest.mjs"
+  ]
+}

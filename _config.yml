@@ -1,0 +1,42 @@
+title: "Azure Landing Zone for Startups"
+description: "A compact Azure landing zone sample and reference implementation for startups"
+url: ""
+baseurl: ""
+
+markdown: kramdown
+kramdown:
+  input: GFM
+  syntax_highlighter: rouge
+
+permalink: pretty
+
+exclude:
+  - infra/
+  - scripts/
+  - examples/
+  - azure.yaml
+  - bicepconfig.json
+  - LICENSE
+  - Gemfile
+  - Gemfile.lock
+  - vendor/
+  - node_modules/
+  - "*.tfvars"
+  - "*.tfstate"
+  - .terraform/
+
+defaults:
+  - scope:
+      path: "docs"
+      type: "pages"
+    values:
+      layout: "page"
+  - scope:
+      path: "diagrams"
+      type: "pages"
+    values:
+      layout: "page"
+
+collections_dir: .
+
+github_repo: "https://github.com/microsoft/MicrosoftforStartups-Startup-Scale-Landing-Zone"
