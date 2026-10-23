@@ -1,5 +1,7 @@
 # The Startup-Scale Landing Zone
 
+![Microsoft for Startups](./media/mfs-github-repo-banner.png)
+
 [![Validate IaC](https://github.com/microsoft/MicrosoftforStartups-Startup-Scale-Landing-Zone/actions/workflows/validate.yml/badge.svg?branch=main)](https://github.com/microsoft/MicrosoftforStartups-Startup-Scale-Landing-Zone/actions/workflows/validate.yml?query=branch%3Amain)
 
 An open-source sample and reference implementation of a stripped-down, opinionated Azure landing zone for
