@@ -298,4 +298,5 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). We welcome PRs — especially real-world
 
 ## License
 
-[MIT](LICENSE)
+[CC-BY-4.0](LICENSE)
+[MIT](LICENSE-CODE)
