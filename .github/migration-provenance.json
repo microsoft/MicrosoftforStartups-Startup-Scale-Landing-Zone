@@ -20,5 +20,13 @@
     ".github/classic-baseline-manifest.json",
     "scripts/validate-classic-baseline.mjs",
     "tests/classic-baseline-manifest.mjs"
-  ]
+  ],
+  "sync": {
+    "sourceRepository": "https://github.com/ricmmartins/sslz",
+    "sourceBranch": "main",
+    "sourceCommit": "46fd835b8b5235ece89a1ad55ba085828ced5491",
+    "syncedAt": "2026-12-11",
+    "manifest": ".github/official-publish.json",
+    "publisher": "scripts/publish-official.sh"
+  }
 }

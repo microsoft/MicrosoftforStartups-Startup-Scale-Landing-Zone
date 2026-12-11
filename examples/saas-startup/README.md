@@ -7,7 +7,7 @@ A multi-tenant SaaS application running on Azure Container Apps with Azure SQL.
 ```
 Internet
     │
-Azure Container Apps Environment
+Azure Container Apps Environment (public mode or VNet-injected private-data mode)
     ├── ca-<app>-api            (backend API)
     └── ca-<app>-web            (frontend SPA / SSR)
         │
@@ -22,7 +22,7 @@ Azure Container Apps Environment
 
 | Choice | Rationale |
 |---|---|
-| Container Apps over AKS | No cluster management. Scale to zero. Pay per use. Good enough until you need custom Kubernetes operators. |
+| Container Apps over AKS | No cluster management, scale to zero, pay per use. Enough until you need custom Kubernetes operators. |
 | Azure SQL Elastic Pool | Multi-tenant database with shared resources. DTU pooling saves 50-70% vs individual databases. |
 | Redis | Session cache, rate limiting, pub/sub for real-time features. |
 
@@ -43,6 +43,11 @@ Azure Container Apps Environment
 - Azure CLI `>= 2.53.0` with Bicep CLI (or Terraform `>= 1.5.0`)
 - An existing resource group (you must create this — the landing zone does not create application resource groups)
 
+Create the resource group first, in the subscription where the workload will run (`az account show` prints the active one; switch with `az account set --subscription <ID>`). Bicep deploys to the active subscription. Terraform uses the `subscription_id` you set in `terraform.tfvars`, so keep the two the same:
+
+```bash
+az group create --name rg-mycompany-prod-app --location eastus2
+```
 ### Bicep
 
 ```bash
@@ -74,12 +79,12 @@ terraform apply
 
 ### Multi-Tenancy
 
-This example uses **shared database, shared schema** with a `tenant_id` column. This is the simplest model and works until:
+This example uses **shared database, shared schema** with a `tenant_id` column. It is the simplest model and works until:
 - A single tenant needs dedicated resources (noisy neighbor)
 - Compliance requires data isolation (HIPAA, per-customer encryption keys)
 - You exceed ~1000 tenants per database
 
-When you hit these limits, move to **database-per-tenant** using Elastic Pool (each tenant gets a database in the pool, sharing DTUs).
+When you hit these limits, move to **database-per-tenant** using Elastic Pool (each tenant gets a database in the pool and shares DTUs).
 
 ### Scaling
 
@@ -94,7 +99,21 @@ Store secrets (SQL connection strings, Redis keys, API keys) in Key Vault and re
 
 ### Private Endpoints (Optional)
 
-By default, Azure SQL and Redis have `publicNetworkAccess: Enabled`. To enable network-level isolation through Private Endpoints:
+By default, Azure SQL and Redis have `publicNetworkAccess: Enabled`, and the Container Apps environment keeps its platform-managed network. This default public path is unchanged.
+
+Private mode is an atomic network configuration: the Container Apps environment is injected into a dedicated infrastructure subnet, SQL and Redis public access is disabled, both services receive Private Endpoints in a separate subnet, and both Private DNS zones are linked to the VNet containing those subnets.
+
+Enabling this runtime path requires an operator
+to supply and validate the existing VNet and distinct subnets, deploy to nonproduction first, and test Container Apps
+resolution and connectivity to both private services.
+
+Before enabling private mode, prepare one VNet with:
+
+- A dedicated Container Apps infrastructure subnet with a single IPv4 prefix of `/27` or larger, delegated to `Microsoft.App/environments`. Size for expected replicas plus the extra replicas that run while old and new revisions overlap; `/23` is a practical growth-oriented starting point.
+- A distinct, non-overlapping subnet for SQL and Redis Private Endpoints.
+- Address space that does not overlap the Container Apps reserved ranges documented in [Azure Container Apps virtual network configuration](https://learn.microsoft.com/azure/container-apps/custom-virtual-networks#subnet).
+
+The templates reject malformed or cross-VNet resource IDs, reuse of one subnet for both purposes, undersized or overlapping subnet prefixes, and Container Apps reserved-range overlap. Bicep also verifies the existing subnet delegation before creating the environment; Terraform relies on Azure's Container Apps resource validation for the delegation because the AzureRM subnet data source does not expose delegation metadata.
 
 **Bicep:**
 ```bash
@@ -103,18 +122,20 @@ az deployment group create \
   --template-file main.bicep \
   --parameters main.bicepparam \
   --parameters deployPrivateEndpoints=true \
-               privateEndpointSubnetId='/subscriptions/<SUB_ID>/resourceGroups/<RG>/providers/Microsoft.Network/virtualNetworks/<VNET>/subnets/snet-data' \
+               containerAppsInfrastructureSubnetId='/subscriptions/<SUB_ID>/resourceGroups/<RG>/providers/Microsoft.Network/virtualNetworks/<VNET>/subnets/snet-container-apps' \
+               privateEndpointSubnetId='/subscriptions/<SUB_ID>/resourceGroups/<RG>/providers/Microsoft.Network/virtualNetworks/<VNET>/subnets/snet-private-endpoints' \
                vnetId='/subscriptions/<SUB_ID>/resourceGroups/<RG>/providers/Microsoft.Network/virtualNetworks/<VNET>'
 ```
 
 **Terraform:**
 ```hcl
 deploy_private_endpoints   = true
-private_endpoint_subnet_id = "/subscriptions/<SUB_ID>/resourceGroups/<RG>/providers/Microsoft.Network/virtualNetworks/<VNET>/subnets/snet-data"
 vnet_id                    = "/subscriptions/<SUB_ID>/resourceGroups/<RG>/providers/Microsoft.Network/virtualNetworks/<VNET>"
+container_apps_infrastructure_subnet_id = "/subscriptions/<SUB_ID>/resourceGroups/<RG>/providers/Microsoft.Network/virtualNetworks/<VNET>/subnets/snet-container-apps"
+private_endpoint_subnet_id              = "/subscriptions/<SUB_ID>/resourceGroups/<RG>/providers/Microsoft.Network/virtualNetworks/<VNET>/subnets/snet-private-endpoints"
 ```
 
-This creates Private Endpoints and Private DNS Zones for both SQL Server (`privatelink.database.windows.net`) and Redis (`privatelink.redis.cache.windows.net`), linked to your VNet.
+The outputs include the Container Apps environment ID, both subnet IDs in private mode, and the two Private DNS zone IDs. They make the runtime path explicit for post-deployment checks without exposing credentials.
 
 ## Teardown
 
@@ -140,3 +161,5 @@ az group delete --name <RG> --yes
 cd examples/saas-startup/terraform
 terraform destroy
 ```
+
+Terraform `prevent_destroy` guards protect the SQL server, application database, and Key Vault. Back up required data, then remove those lifecycle guards from the matching resources in `main.tf` before running `terraform destroy`; review the destroy plan first.

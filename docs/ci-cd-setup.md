@@ -7,7 +7,12 @@ description: "Workload Identity Federation, GitHub Actions, and secrets manageme
 
 # CI/CD Setup with GitHub Actions
 
-This guide walks you through setting up GitHub Actions to deploy the landing zone automatically using Workload Identity Federation (WIF). WIF eliminates the need for client secrets — instead, GitHub Actions gets short-lived tokens via OIDC.
+This guide walks you through setting up GitHub Actions authentication and Terraform state for direct operator-managed
+Bicep or Terraform automation using Workload Identity Federation (WIF). WIF eliminates client secrets by issuing
+short-lived tokens through OIDC. The classic SSLZ path remains operator-owned: review `what-if` or `terraform plan`
+output, control the deployment identity and state, and run the provider command yourself.
+
+## Which workflow does what
 
 <!-- sslz:official:start workflows-location -->
 In this repository GitHub Actions runs only **Validate IaC** and **Validate Commit Attribution**. The deploy, integration
@@ -16,6 +21,26 @@ classic deploy path in your fork, copy **one** of `terraform-classic.yml` or `bi
 `.github/workflows-disabled/` into `.github/workflows/`, review its permissions and triggers, and then follow the steps
 below. The table describes each workflow as it behaves once it is in `.github/workflows/`.
 <!-- sslz:official:end workflows-location -->
+
+| Name in Actions | File | What it does | When it runs | Do you need it? |
+|---|---|---|---|---|
+| **Terraform Classic** | `terraform-classic.yml` | `terraform plan` on pull requests, `terraform apply` on `main` after approval | PRs touching `infra/terraform/**`, push to `main`, manual | **Yes, if you use Terraform.** |
+| **Bicep Classic** | `bicep-classic.yml` | `what-if` on pull requests, deploy on `main` after approval | PRs touching `infra/bicep/**`, push to `main`, manual | **Yes, if you use Bicep.** |
+| **Validate IaC** | `validate.yml` | Builds, lints and runs contract tests. No Azure login. | Every pull request | Runs by itself. |
+| **Validate Commit Attribution** | `validate-commit-attribution.yml` | Rejects commit messages with AI co-author trailers | Every pull request | Runs by itself. |
+| **Deploy to GitHub Pages** and **pages-build-deployment** | `github-pages.yml` | Publish the documentation site | Push to `main` | Only if you publish the site from your fork. |
+| **Integration Test** | `integration-test.yml` | Project maintainers' end-to-end test of the nonprod stack | Weekly, and manual | No. It needs the `AZURE_SUBSCRIPTION_ID_INTEGRATION` secret. Disable it in your fork. |
+
+Pick **one** of Terraform Classic or Bicep Classic per subscription. Both fire on every push to `main`, so disable the one you do not use (Actions > the workflow > "..." > Disable workflow).
+
+## What you get at the end
+
+Steps 1-7 prepare the identity, the Terraform state and the secrets. Step 8 proves the automatic validation works. It does not sign in to Azure, so the first real test of the Azure login happens in a deploy run.
+
+| Piece | What it needs |
+|---|---|
+| **Terraform Classic** | The identity, state and secrets from Steps 1-7, plus the repository variables listed in Step 8. |
+| **Bicep Classic** | The identity and secrets from Steps 1-4, 6, 6b and 7. No Terraform state needed. |
 
 ## Prerequisites
 
@@ -37,7 +62,7 @@ APP_NAME="github-actions-landing-zone"
 az ad app create --display-name "$APP_NAME" --query appId -o tsv
 ```
 
-Save the output — this is your **Application (client) ID**. You'll need it later.
+Save the output. This is your **Application (client) ID**, which you'll need later.
 
 ```bash
 # Store it in a variable for the next steps
@@ -53,14 +78,15 @@ The service principal is the Azure-side identity linked to your app registration
 az ad sp create --id "$APP_ID" --query id -o tsv
 ```
 
-Save the output — this is the **Object ID** of the service principal.
+Save the output. This is the **Object ID** of the service principal.
 
 ## Step 3: Add Federated Credentials for GitHub Actions (5 min)
 
-This tells Entra ID to trust tokens from your specific GitHub repository. You need one credential for the `main` branch (for deployments) and one for pull requests (for plan/what-if).
+This tells Entra ID to trust tokens from your specific GitHub repository. Check that `GITHUB_ORG` and `GITHUB_REPO` are your own owner and repository name: a wrong owner gives `AADSTS700213` on the first login. List the result with `az ad app federated-credential list --id "$APP_ID" --query "[].subject" -o tsv`. You need one credential for the `main` branch
+and one for pull requests.
 
 ```bash
-# Credential for the main branch (used by deploy workflows)
+# Credential for the main branch
 az ad app federated-credential create --id "$APP_ID" --parameters '{
   "name": "github-actions-main",
   "issuer": "https://token.actions.githubusercontent.com",
@@ -69,17 +95,17 @@ az ad app federated-credential create --id "$APP_ID" --parameters '{
   "description": "GitHub Actions deploy from main branch"
 }'
 
-# Credential for pull requests (used by plan/what-if workflows)
+# Credential for pull requests
 az ad app federated-credential create --id "$APP_ID" --parameters '{
   "name": "github-actions-pr",
   "issuer": "https://token.actions.githubusercontent.com",
   "subject": "repo:'"$GITHUB_ORG/$GITHUB_REPO"':pull_request",
   "audiences": ["api://AzureADTokenExchange"],
-  "description": "GitHub Actions plan on pull requests"
+  "description": "GitHub Actions validation on pull requests"
 }'
 ```
 
-If you use GitHub Environments (recommended for production approvals), add credentials for each environment:
+A job that sets `environment:` sends the `environment:<name>` subject instead of the branch or pull request subject. The bundled deploy workflows set it, so add these credentials if you use them or Step 7 environments:
 
 ```bash
 # Credential for nonprod environment
@@ -99,6 +125,7 @@ az ad app federated-credential create --id "$APP_ID" --parameters '{
   "audiences": ["api://AzureADTokenExchange"],
   "description": "GitHub Actions deploy to prod"
 }'
+
 ```
 
 ## Step 4: Assign Azure Roles (5 min)
@@ -155,20 +182,47 @@ az role assignment create \
   --scope "/subscriptions/$NONPROD_SUB_ID"
 ```
 
+> **Deploying management groups?** The roles above are subscription-scoped. Creating the management group hierarchy also needs tenant-level access for the service principal (for example Management Group Contributor on the Tenant Root Group, and deployment permission at / for Bicep; see Step 2 of the README). Skip this if you only deploy to the subscriptions.
+
 > **Why User Access Administrator?** The landing zone includes DINE (Deploy If Not Exists) and Modify policies. When Azure enforces these policies, it creates system-assigned managed identities and grants them role assignments. The service principal deploying these policies needs `Microsoft.Authorization/roleAssignments/write` permission, which Contributor alone does not provide.
 
 ## Step 5: Set Up Terraform Remote Backend (5 min)
 
-The Terraform deploy workflow requires a remote backend to persist state between runs. Without it, each run starts from scratch and fails on existing resources.
+Terraform keeps a state file that records what it created. In CI each run starts on a fresh machine, so the state must live in Azure Storage. That storage account has to exist **before** the first `terraform init`. You create it once, with the script below. It is not part of the landing zone itself.
+
+The script creates the resource group `rg-terraform-state`, a storage account (locked, with blob versioning) and a `tfstate` container.
 
 ```bash
 # Create the storage account for Terraform state
 # Run this from the repo root, targeting the prod subscription
-az account set --subscription <YOUR_PROD_SUBSCRIPTION_ID>
-./scripts/bootstrap-backend.sh -s <storage-account-name>
+# Reuses PROD_SUB_ID from Step 4 (set it again if you opened a new terminal)
+az account set --subscription "$PROD_SUB_ID"
+
+# Pick a globally unique name: 3-24 lowercase letters and digits
+STATE_SA="stsslz$RANDOM$RANDOM"
+echo "State storage account: $STATE_SA"   # save this name for main.tf
+./scripts/bootstrap-backend.sh -s "$STATE_SA" -S "$PROD_SUB_ID"   # stops if another subscription is selected
 ```
 
-The storage account name must be globally unique, 3-24 lowercase alphanumeric characters (e.g., `stterraformsslz`).
+Prefer to create it by hand? This is what the script does:
+
+```bash
+az group create --name rg-terraform-state --location eastus2 \
+  --tags purpose=terraform-state managedBy=bootstrap
+az storage account create --name "$STATE_SA" --resource-group rg-terraform-state \
+  --location eastus2 --sku Standard_LRS --kind StorageV2 --https-only true --min-tls-version TLS1_2
+az storage account blob-service-properties update --account-name "$STATE_SA" \
+  --resource-group rg-terraform-state --enable-versioning true \
+  --enable-delete-retention true --delete-retention-days 7
+az storage container create --name tfstate --account-name "$STATE_SA" --auth-mode login
+az lock create --name protect-terraform-state --resource-group rg-terraform-state \
+  --lock-type CanNotDelete --notes "Protects Terraform state storage from accidental deletion"
+```
+
+New storage accounts already block public blob access by default. The lock stops the group from being deleted by
+mistake; `scripts/teardown.sh --tool terraform --remove-backend` removes it before deleting the group.
+
+`infra/terraform/main.tf` ships with the placeholder `storage_account_name = "yourStorageAccount"`. Replace it with `$STATE_SA` (and `resource_group_name` if you passed `-g`), then commit the change. Without this, `terraform init` in CI fails to find the backend.
 
 Next, grant the CI/CD service principal access to the state storage:
 
@@ -186,7 +240,7 @@ az role assignment create \
 
 ## Step 6: Configure GitHub Repository Secrets (5 min)
 
-In your GitHub repository, go to **Settings > Secrets and variables > Actions** and add these as **repository-level** secrets (not environment secrets — the validate/plan jobs don't reference a GitHub environment):
+In your GitHub repository, go to **Settings > Secrets and variables > Actions** and add these as **repository-level** secrets (the Azure login step reads them as secrets.*):
 
 | Secret Name | Value | Where to Find It |
 |---|---|---|
@@ -197,37 +251,39 @@ In your GitHub repository, go to **Settings > Secrets and variables > Actions** 
 
 > **Single subscription?** If you only have one subscription, set both `AZURE_SUBSCRIPTION_ID_PROD` and `AZURE_SUBSCRIPTION_ID_NONPROD` to the same value.
 
-Also add these **repository-level variables** (Settings > Secrets and variables > Actions > Variables tab):
 
-| Variable Name | Value | Used By | Purpose |
-|---|---|---|---|
-| `AZURE_LOCATION` | Azure region (e.g., `eastus2`) | Bicep + Terraform | Deployment location |
-| `COMPANY_NAME` | Your company name (e.g., `acme`) | Terraform only | Used in resource naming |
-| `BUDGET_ALERT_EMAILS` | `team@acme.com,cto@acme.com` | Terraform only | Budget alert recipients (comma-separated) |
-| `SECURITY_CONTACT_EMAIL` | `security@acme.com` | Terraform only | Defender alert recipient |
-| `TF_BACKEND_STORAGE_ACCOUNT` | Storage account name from Step 5 | Terraform only | Remote state backend |
-| `TF_BACKEND_RESOURCE_GROUP` | `rg-terraform-state` | Terraform only | Resource group for state (default: `rg-terraform-state`) |
-
-> **Bicep users:** The Terraform-only variables above have sensible defaults in the workflow, but Bicep gets its values from parameter files instead. See Step 5b below.
+If you write your own Terraform workflow, pass the values from Step 5 (backend storage account and resource group) and
+your `terraform.tfvars` settings to it yourself.
 
 ### Step 6b: Customize Bicep Parameter Files (Bicep only)
 
-If deploying with the Bicep workflow, update the parameter files with your actual values **before** triggering a deploy:
+If you automate Bicep yourself, update the parameter files with your actual values **before** triggering a deploy:
 
 - `infra/bicep/parameters/prod.bicepparam` — production settings
 - `infra/bicep/parameters/nonprod.bicepparam` — non-production settings
 
-At minimum, update `companyName`, `budgetAlertEmails`, `securityContactEmail`, and `allowedLocations`. Commit and push the changes.
+Edit the two files in place. Do not copy them to `*.local.bicepparam` for CI: those files are git-ignored, so they never
+reach the runner. (The "copy to `.local`" comment at the top of each file is for local deploys from your machine.)
 
-## Step 7: Create GitHub Environments (Optional, Recommended)
+Change every value in SECTION 1 except `environment`, which must stay `prod` and `nonprod` (`companyName`, `location`,
+`securityContactEmail`, `monthlyBudgetAmount`, `budgetAlertEmails`, `budgetStartDate`), and review `allowedLocations`.
 
-GitHub Environments add an approval gate before production deployments.
+- Use the same `companyName` in both files: lowercase letters and digits, 2-10 characters. It ends up in every resource name.
+- `budgetStartDate` must be the first day of the month of your deployment, for example `2026-11-01T00:00:00Z`.
+- `budgetAlertEmails` and `securityContactEmail` must be real addresses you read.
+
+Commit and push the changes.
+
+## Step 7: Create GitHub Environments (Required for the classic workflows)
+
+GitHub Environments add the approval gate before production deployments. Without **Required reviewers** on `prod`,
+the Terraform Classic and Bicep Classic deploy jobs start right after the plan, with no approval, and both run at once.
 
 1. Go to **Settings > Environments**
-2. Create **nonprod** environment (no protection rules needed)
-3. Create **prod** environment with:
-   - **Required reviewers:** Add 1-2 team members who must approve production deployments
-   - **Deployment branches:** Restrict to `main` only
+2. Create a **nonprod** environment.
+3. Create a **prod** environment. Turn on **Required reviewers**, add yourself, and save. Restrict deployment branches to `main`.
+4. Turn off **Allow administrators to bypass configured protection rules**. If you own the repository, leaving it on skips the approval.
+5. Leave **Prevent self-review** off when you are the only reviewer, or you cannot approve your own runs.
 
 ## Step 8: Test the Setup
 
@@ -242,19 +298,38 @@ git add . && git commit -m "test: verify CI/CD setup"
 git push -u origin test-cicd
 ```
 
-The **Validate IaC** workflow should run automatically on the PR. If you see the Terraform plan and Bicep what-if succeed, your setup is working.
+The **Validate IaC** workflow should run automatically on the PR. It builds and lints Bicep, formats and validates
+Terraform, and runs repository contract tests without deploying Azure resources.
 
-### Deploy via Workflow Dispatch
+### Automate the classic direct-operator path
 
-The deploy workflows are triggered manually (not on push). To run a deployment:
+The repository ships a ready Terraform workflow for this path: `terraform-classic.yml`. It runs
+`terraform plan` on pull requests that touch `infra/terraform/`, and on `main` it applies the saved plan only after you
+approve the **prod** environment (Step 7). It signs in with the OIDC identity from Steps 1-6 and keeps state in the
+storage account from Step 5.
 
-1. Go to **Actions** tab in your GitHub repository
-2. Select **Deploy Bicep** or **Deploy Terraform** from the left sidebar
-3. Click **Run workflow**
-4. Choose the target environment (`prod` or `nonprod`)
-5. Click **Run workflow** to start
+Add these **repository variables** (**Settings > Secrets and variables > Actions > Variables**; they are not secret):
 
-If you configured GitHub Environments with required reviewers in Step 7, production deployments will wait for approval before the deploy step runs.
+| Variable | Example |
+|---|---|
+| `SSLZ_STATE_STORAGE_ACCOUNT` | The `$STATE_SA` name from Step 5 |
+| `SSLZ_COMPANY_NAME` | `contoso` (lowercase letters and digits) |
+| `SSLZ_SECURITY_CONTACT_EMAIL` | `security@contoso.com` |
+| `SSLZ_MONTHLY_BUDGET_AMOUNT` | `500` |
+| `SSLZ_BUDGET_ALERT_EMAILS` | `["finance@contoso.com"]` (a JSON list) |
+
+The Terraform workflow deploys the **prod** environment to `AZURE_SUBSCRIPTION_ID_PROD`. To try it, open **Actions > Terraform
+Classic > Run workflow**, check the plan in the run summary, then approve the **prod** environment on the `apply` job. The
+`apply` job runs only on `main`.
+
+For Bicep use `bicep-classic.yml`. It signs in with `azure/login` (same OIDC identity and secrets),
+runs `az deployment sub what-if` on pull requests that touch `infra/bicep/`, and on `main` runs `az deployment sub create`
+after you approve the **prod** environment. It deploys `infra/bicep/parameters/prod.bicepparam` as committed in Step 6b and
+needs no repository variables. Bicep has no saved plan, so the deploy re-evaluates the template when you approve it.
+Use one tool per subscription: do not run both workflows against the same one. Both start on every push to `main`, so disable the one you are not testing (**Actions > the workflow > ... > Disable workflow**). Runs of the same workflow queue behind each other (one deployment at a time), so an old run still waiting for approval blocks every newer run. Approve or cancel the old one first (**Actions > the run > Cancel workflow**). The operator remains responsible for identity, state, review, validation, and rollback.
+
+To clean up after a CI deploy, run `az account set --subscription <prod-subscription>`, then `scripts/teardown.sh --tool bicep --env prod --company <name> --include-subscription-settings --subscription <prod-subscription> --yes` from a machine signed in to the subscription. The script stops before any change if the selected subscription is not `<prod-subscription>`. Do not pass `--remove-backend`, because the pipeline keeps its Terraform state there. A deploy that stops with `already exists` usually means leftovers from an earlier run or from the other tool.
+
 
 ## Troubleshooting
 
@@ -292,10 +367,12 @@ az role assignment list --assignee "$APP_ID" --all --query "[].{role:roleDefinit
 
 ### "Resource provider not registered"
 
-Some providers need to be registered before use. Run `./scripts/validate-prerequisites.sh` to check, or register manually:
+Some providers need to be registered before use. Run `./scripts/validate-prerequisites.sh` to check, or register them
+manually:
 
 ```bash
-az provider register --namespace Microsoft.Insights
-az provider register --namespace Microsoft.Security
-az provider register --namespace Microsoft.PolicyInsights
+for ns in Microsoft.Resources Microsoft.Network Microsoft.OperationalInsights Microsoft.Security \
+  Microsoft.PolicyInsights Microsoft.Consumption Microsoft.Authorization Microsoft.Insights; do
+  az provider register --namespace "$ns"
+done
 ```
