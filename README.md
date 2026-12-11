@@ -1,18 +1,24 @@
 # The Startup-Scale Landing Zone
 
+<!-- sslz:official:start banner -->
 ![Microsoft for Startups](./media/mfs-github-repo-banner.png)
+<!-- sslz:official:end banner -->
 
+<!-- sslz:official:start badges -->
 [![Validate IaC](https://github.com/microsoft/MicrosoftforStartups-Startup-Scale-Landing-Zone/actions/workflows/validate.yml/badge.svg?branch=main)](https://github.com/microsoft/MicrosoftforStartups-Startup-Scale-Landing-Zone/actions/workflows/validate.yml?query=branch%3Amain)
+<!-- sslz:official:end badges -->
 
 An open-source sample and reference implementation of a stripped-down, opinionated Azure landing zone for
 digital-native companies and startups. It is based on Microsoft's
 [Azure Landing Zone (ALZ)](https://learn.microsoft.com/azure/cloud-adoption-framework/ready/landing-zone/) guidance,
 with a deliberately smaller starting scope.
 
+<!-- sslz:official:start notice -->
 > [!IMPORTANT]
 > This repository is classified as a **non-production sample**. It is not a Microsoft product, does not include
 > Microsoft product support or an SLA, and must be reviewed, tested, secured, and adapted for each customer's
 > requirements before use. See [SUPPORT.md](SUPPORT.md) and [SECURITY.md](SECURITY.md).
+<!-- sslz:official:end notice -->
 
 ## TL;DR
 
@@ -298,6 +304,7 @@ Pre-built configurations for common startup archetypes:
 
 See [CONTRIBUTING.md](CONTRIBUTING.md). We welcome PRs — especially real-world configurations from startup CTOs and platform engineers who've battle-tested this.
 
+<!-- sslz:official:start license -->
 ## License
 
 [CC-BY-4.0](LICENSE)
@@ -307,3 +314,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). We welcome PRs — especially real-world
 ## Trademarks
 
 This project may contain trademarks or logos for projects, products, or services. Authorized use of Microsoft trademarks or logos is subject to and must follow Microsoft's Trademark & Brand Guidelines. Use of Microsoft trademarks or logos in modified versions of this project must not cause confusion or imply Microsoft sponsorship. Any use of third-party trademarks or logos are subject to those third-party's policies.
+<!-- sslz:official:end license -->

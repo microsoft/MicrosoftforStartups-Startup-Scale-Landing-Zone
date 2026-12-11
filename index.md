@@ -14,6 +14,7 @@ description: "A compact Azure landing zone sample and reference implementation f
   </div>
 </section>
 
+<!-- sslz:official:start index-notice -->
 <section class="landing-section">
   <div class="callout-warning">
     <strong>Non-production sample:</strong> This reference implementation is not a Microsoft product and does not
@@ -21,6 +22,7 @@ description: "A compact Azure landing zone sample and reference implementation f
     before use.
   </div>
 </section>
+<!-- sslz:official:end index-notice -->
 
 <section class="landing-section">
   <div class="tldr-terminal">

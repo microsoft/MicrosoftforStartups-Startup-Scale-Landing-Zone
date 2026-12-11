@@ -9,6 +9,14 @@ description: "Workload Identity Federation, GitHub Actions, and secrets manageme
 
 This guide walks you through setting up GitHub Actions to deploy the landing zone automatically using Workload Identity Federation (WIF). WIF eliminates the need for client secrets — instead, GitHub Actions gets short-lived tokens via OIDC.
 
+<!-- sslz:official:start workflows-location -->
+In this repository GitHub Actions runs only **Validate IaC** and **Validate Commit Attribution**. The deploy, integration
+test and Pages workflows ship as disabled templates in `.github/workflows-disabled/`, so they do not run here. To use the
+classic deploy path in your fork, copy **one** of `terraform-classic.yml` or `bicep-classic.yml` from
+`.github/workflows-disabled/` into `.github/workflows/`, review its permissions and triggers, and then follow the steps
+below. The table describes each workflow as it behaves once it is in `.github/workflows/`.
+<!-- sslz:official:end workflows-location -->
+
 ## Prerequisites
 
 - Azure CLI installed and authenticated (`az login`)
