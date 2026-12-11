@@ -11,8 +11,8 @@ These workflow definitions are preserved for review but are intentionally outsid
   approval controls before activation.
 - `integration-test.yml` requires an approved isolated test subscription and
   explicit cost and teardown ownership.
-- `github-pages.yml` must remain disabled while this repository is private and
-  until publishing and canonical-domain ownership are approved.
+- `github-pages.yml` stays disabled until publishing and canonical-domain
+  ownership are approved.
 
 Before activating a template, move it into `.github/workflows`, review its
 permissions and triggers, keep all third-party actions pinned to immutable commit
