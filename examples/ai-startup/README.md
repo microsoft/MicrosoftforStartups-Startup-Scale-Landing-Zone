@@ -23,8 +23,8 @@ AKS Cluster
 
 | Choice | Rationale |
 |---|---|
-| AKS over Azure ML | Full control over inference serving (vLLM, TGI, Triton). Azure ML is great for experimentation but adds abstraction you may not want in production inference. |
-| GPU Spot nodes | 60-90% savings on GPU compute. Inference can handle evictions with graceful drain + multiple replicas. |
+| AKS over Azure ML | Full control over inference serving (vLLM, TGI, Triton). Azure ML suits experimentation but adds abstraction that production inference may not need. |
+| GPU Spot nodes | 60-90% savings on GPU compute. Inference can handle evictions with graceful drain and multiple replicas. |
 | Azure OpenAI | Managed GPT-4/GPT-4o for RAG, summarization, embeddings. No GPU needed for these workloads. |
 | Blob Storage | Cheapest storage for large model weights and datasets. Use lifecycle policies to tier old data to Cool/Archive. |
 
@@ -54,15 +54,15 @@ AKS Cluster
 ### Model Serving
 
 Options ranked by complexity:
-1. **vLLM** — Best for LLM inference. Supports continuous batching, PagedAttention. Easiest to run on AKS.
-2. **Triton Inference Server** — Best for multi-model serving (CV, NLP, tabular). More complex but very flexible.
-3. **TGI (Text Generation Inference)** — HuggingFace's solution. Good middle ground.
+1. **vLLM**: best for LLM inference. Supports continuous batching and PagedAttention. Easiest to run on AKS.
+2. **Triton Inference Server**: best for multi-model serving (CV, NLP, tabular). More complex but flexible.
+3. **TGI (Text Generation Inference)**: HuggingFace's solution. A middle ground.
 
 ### Cost Optimization
 
-- **Inference caching with Redis:** Cache frequent prompts/responses. 30-50% cost reduction on LLM calls.
-- **Azure OpenAI PTU:** If your Azure OpenAI spend exceeds $5k/month, investigate Provisioned Throughput Units for predictable pricing.
-- **Blob lifecycle policies:** Automatically move training data older than 30 days to Cool tier (50% cheaper).
+- **Inference caching with Redis:** Cache frequent prompts and responses. This cuts LLM call cost by 30-50%.
+- **Azure OpenAI PTU:** If your Azure OpenAI spend exceeds $5k/month, look at Provisioned Throughput Units for predictable pricing.
+- **Blob lifecycle policies:** Move training data older than 30 days to the Cool tier automatically (50% cheaper).
 
 ## Deploy
 
@@ -73,6 +73,11 @@ Options ranked by complexity:
 - An SSH public key for AKS node access
 - You may need to request GPU quota for NC-series VMs via the Azure Portal (Quotas page)
 
+Create the resource group first, in the subscription where the workload will run (`az account show` prints the active one; switch with `az account set --subscription <ID>`). Bicep deploys to the active subscription. Terraform uses the `subscription_id` you set in `terraform.tfvars`, so keep the two the same:
+
+```bash
+az group create --name rg-mycompany-prod-app --location eastus2
+```
 ### Bicep
 
 ```bash
@@ -116,6 +121,26 @@ terraform apply
    docker push <ACR_LOGIN_SERVER>/inference:latest
    ```
 
+## Local Terraform tests
+
+With Terraform 1.7 or later, run from `examples/ai-startup/terraform`:
+
+```shell
+terraform init -backend=false
+terraform validate
+terraform test
+```
+
+The tests use a mock Azure provider and synthetic inputs, without Azure login or resource creation. They cover
+production/nonproduction settings, independent Spot and regular node-pool choices, GPU isolation, private access
+defaults, diagnostics, caller overrides, and rejected inputs. Provider installation needs network access.
+These are plan tests, not evidence that the declared Kubernetes version, model, GPU SKU, or quota is available,
+or that the private services are reachable from a deployed application.
+The AI tests target workload resources because AzureRM mocks return an empty computed AKS kubelet identity
+([provider issue #25691](https://github.com/hashicorp/terraform-provider-azurerm/issues/25691)).
+They do not plan the `aks_acr_pull` role assignment or verify image pulls. Validate that binding and image pulls
+with a live cluster before declaring the workload ready.
+
 ## Teardown
 
 To destroy all resources created by this example:
@@ -139,4 +164,4 @@ cd examples/ai-startup/terraform
 terraform destroy
 ```
 
-> **Note:** AKS clusters can take 10-15 minutes to fully delete. Storage accounts with blob containers will fail to delete if they contain data — empty the containers first or use `terraform destroy -target` to remove other resources first.
+Terraform `prevent_destroy` guards protect the storage account, both blob containers, and Key Vault. Back up any data, then remove those lifecycle guards from the matching resources in `main.tf` before running `terraform destroy`; review the destroy plan first. AKS clusters can take 10-15 minutes to delete, and storage accounts cannot be removed while their containers still contain data.

@@ -7,13 +7,14 @@ description: "A compact Azure landing zone sample and reference implementation f
 <section class="hero">
   <a href="{{ site.github_repo }}" class="hero-badge" target="_blank" rel="noopener">Open Source on GitHub</a>
   <h1>Startup-Scale Landing Zone</h1>
-  <p class="tagline">A compact, opinionated Azure landing zone sample for startups and digital-native teams. Review, test, and adapt it to your organization's requirements before use.</p>
+  <p class="tagline">A compact, opinionated Azure landing zone sample for startups and digital-native teams. Built for companies with 5–50 engineers. Review, test, and adapt it to your organization's requirements before use.</p>
   <div class="hero-ctas">
     <a href="#quick-start" class="btn btn-primary">Quick Start</a>
     <a href="{{ site.github_repo }}" class="btn btn-secondary" target="_blank" rel="noopener">View on GitHub</a>
   </div>
 </section>
 
+<!-- sslz:official:start index-notice -->
 <section class="landing-section">
   <div class="callout-warning">
     <strong>Non-production sample:</strong> This reference implementation is not a Microsoft product and does not
@@ -21,6 +22,7 @@ description: "A compact Azure landing zone sample and reference implementation f
     before use.
   </div>
 </section>
+<!-- sslz:official:end index-notice -->
 
 <section class="landing-section">
   <div class="tldr-terminal">
@@ -55,17 +57,17 @@ description: "A compact Azure landing zone sample and reference implementation f
 
 <section class="key-points landing-section">
   <h2>Why This Landing Zone</h2>
-  <p class="section-subtitle">Enterprise-grade foundations without enterprise complexity.</p>
+  <p class="section-subtitle">Enterprise foundations without the enterprise complexity.</p>
   <div class="cards-grid">
     <div class="card">
       <div class="card-icon">&#9889;</div>
-      <h3>1 Hour Deploy</h3>
+      <h3>Typically ~1 Hour</h3>
       <p>Use Bicep or Terraform as a reviewable starting point, then test and adapt it before production use.</p>
     </div>
     <div class="card">
       <div class="card-icon">&#9878;</div>
       <h3>2 Subscriptions</h3>
-      <p>One management group, prod + non-prod. Simple hierarchy that grows with you.</p>
+      <p>One management group, prod + non-prod. A simple hierarchy you can grow later.</p>
     </div>
     <div class="card">
       <div class="card-icon">&#128737;</div>
@@ -101,13 +103,13 @@ description: "A compact Azure landing zone sample and reference implementation f
     </div>
   </div>
   <div class="callout-warning">
-    <strong>⚠️ Important:</strong> This project is <strong>not</strong> a replacement or competitor to <a href="https://aka.ms/alz">Azure Landing Zones (ALZ)</a> or the <a href="https://github.com/Azure/Enterprise-Scale/tree/main/docs/reference/treyresearch">Trey Research</a> small-enterprise reference. It targets a different profile entirely: very early-stage startups (pre-seed to Series A), 5–15 engineers, no dedicated platform team, typically a single workload in a single region, and no hybrid connectivity requirements. For those teams, the alternative isn't ALZ — it's usually a single subscription with zero governance. This project provides a minimal but secure baseline to start with, and an explicit <a href="/docs/graduation-guide">graduation guide</a> for when they're ready to evolve into the full ALZ architecture.
+    <strong>⚠️ Important:</strong> This project is <strong>not</strong> a replacement or competitor to <a href="https://aka.ms/alz">Azure Landing Zones (ALZ)</a> or the <a href="https://github.com/Azure/Enterprise-Scale/tree/main/docs/reference/treyresearch">Trey Research</a> small-enterprise reference. It targets a different profile: very early-stage startups (pre-seed to Series A), 5–15 engineers, no dedicated platform team, typically a single workload in a single region, and no hybrid connectivity requirements. For those teams, the usual alternative is a single subscription with zero governance. This project provides a minimal but secure baseline to start with, and an explicit <a href="/docs/graduation-guide">graduation guide</a> for when they're ready to evolve into the full ALZ architecture.
   </div>
 </section>
 
 <section class="architecture-preview landing-section">
   <h2>Architecture Overview</h2>
-  <p class="section-subtitle">Simple, self-contained subscriptions. No hub network, no Azure Firewall — until you need them.</p>
+  <p class="section-subtitle">Self-contained subscriptions, with no hub network or Azure Firewall until you need them.</p>
   <div class="arch-visual">
     <div class="arch-panel">
       <h3>Management Hierarchy</h3>
@@ -177,13 +179,14 @@ description: "A compact Azure landing zone sample and reference implementation f
 
 <section class="landing-section alt-bg" id="quick-start">
   <h2>Quick Start</h2>
-  <p class="section-subtitle">A guided starting point for a non-production evaluation.</p>
+  <p class="section-subtitle">A guided starting point: deploy to non-production first, then review and adapt.</p>
   <div class="quick-start-steps">
     <div class="step-card">
       <div class="step-number">1</div>
       <h3>Prerequisites</h3>
       <span class="step-time">5 min</span>
-      <p>Clone the repo, log in to Azure, and validate your environment. You'll need Azure CLI, two subscriptions (prod + nonprod), and Owner permissions.</p>
+      <p>Clone the repo, log in to Azure, and validate your environment. You'll need <a href="https://learn.microsoft.com/cli/azure/install-azure-cli">Azure CLI</a>, <a href="https://learn.microsoft.com/azure/cost-management-billing/manage/create-subscription">two subscriptions</a> (prod + nonprod), and <a href="https://learn.microsoft.com/azure/role-based-access-control/role-assignments-portal">Owner permission</a> on both. If you create the subscriptions yourself, you are Owner by default.</p>
+      <p><strong>On Windows, install <a href="https://git-scm.com/download/win">Git for Windows</a> and run every command in Git Bash.</strong> The <code>.sh</code> scripts do not run in PowerShell or Command Prompt. Azure Cloud Shell and WSL also work.</p>
       <details>
         <summary>Show commands</summary>
 <pre><code>git clone https://github.com/microsoft/MicrosoftforStartups-Startup-Scale-Landing-Zone.git
@@ -191,6 +194,7 @@ cd MicrosoftforStartups-Startup-Scale-Landing-Zone
 
 az login
 az account set --subscription &lt;YOUR_PROD_SUBSCRIPTION_ID&gt;
+az account show --query "{name:name, tenant:tenantId}"   # confirm this is the right subscription
 
 # Validates CLI tools, Azure auth, provider registrations, and permissions
 ./scripts/validate-prerequisites.sh</code></pre>
@@ -200,7 +204,14 @@ az account set --subscription &lt;YOUR_PROD_SUBSCRIPTION_ID&gt;
       <div class="step-number">2</div>
       <h3>Management Groups (Optional)</h3>
       <span class="step-time">5 min</span>
-      <p>Create the management group hierarchy. Requires tenant-level permissions (Owner on Tenant Root Group). Skip if you don't have access — the landing zone works without it.</p>
+      <p>Create the management group hierarchy. Optional: the landing zone works without it.</p>
+      <ul>
+        <li>Needs tenant-level permission. If the Bicep command fails with <code>AuthorizationFailed</code>, it needs <a href="https://learn.microsoft.com/azure/azure-resource-manager/bicep/deploy-to-tenant#required-access">tenant-scope deployment permission</a> (<a href="https://learn.microsoft.com/azure/role-based-access-control/elevate-access-global-admin">elevated access</a>). The Terraform command usually does not need it.</li>
+        <li>After you give yourself the role (Contributor at <code>/</code> is enough), run <code>az logout</code> and <code>az login</code>. It can take several minutes to propagate, and the Azure CLI may print a Python traceback that hides the real error.</li>
+        <li>Replace every <code>&lt;...&gt;</code> placeholder including the angle brackets, and use the same company name in every step, in lowercase letters and digits (it ends up in every resource group and resource name, such as <code>rg-&lt;company&gt;-prod-networking</code>).</li>
+        <li>The <code>displayName</code> line is optional and only changes the management group name shown in the portal. The value is used exactly as written.</li>
+        <li>Full steps are in the <a href="https://github.com/microsoft/MicrosoftforStartups-Startup-Scale-Landing-Zone#step-2-deploy-management-groups-optional-5-min">README</a>.</li>
+      </ul>
       <details>
         <summary>Bicep command</summary>
 <pre><code>az deployment tenant create \
@@ -208,6 +219,7 @@ az account set --subscription &lt;YOUR_PROD_SUBSCRIPTION_ID&gt;
   --template-file infra/bicep/modules/management-groups.bicep \
   --parameters \
     companyName='&lt;yourcompany&gt;' \
+    displayName='Contoso Landing Zone' \
     prodSubscriptionId='&lt;PROD_SUB_ID&gt;' \
     nonprodSubscriptionId='&lt;NONPROD_SUB_ID&gt;'</code></pre>
       </details>
@@ -218,6 +230,7 @@ terraform init
 terraform apply \
   -var='subscription_id=&lt;ANY_SUB_ID&gt;' \
   -var='company_name=&lt;yourcompany&gt;' \
+  -var='display_name=Contoso Landing Zone' \
   -var='prod_subscription_id=&lt;PROD_SUB_ID&gt;' \
   -var='nonprod_subscription_id=&lt;NONPROD_SUB_ID&gt;'
 cd ../../../..</code></pre>
@@ -228,11 +241,16 @@ cd ../../../..</code></pre>
       <h3>Deploy</h3>
       <span class="step-time">20 min</span>
       <p>Deploy the landing zone — policies, networking, monitoring, Defender for Cloud, and budgets. Copy the parameter file, edit with your values, preview with what-if/plan, then deploy.</p>
+      <div class="callout-warning">
+        <p><strong>Bicep: before you deploy, change <code>budgetStartDate</code>.</strong> The example file ships with an old date (<code>2026-03-01T00:00:00Z</code>). Set it to the first day of the current month, for example <code>2026-11-01T00:00:00Z</code>. A past or mid-month date makes the budget deployment fail. Terraform: leave <code>budget_start_date</code> out and it uses the first day of the current month automatically.</p>
+      </div>
       <details>
         <summary>Bicep commands</summary>
 <pre><code>cd infra/bicep
 
-# Copy and edit parameters (companyName, emails, budget, etc.)
+# Copy and edit parameters. Change every value in SECTION 1 (companyName, location,
+# securityContactEmail, monthlyBudgetAmount, budgetAlertEmails, budgetStartDate).
+# SECTION 2 is optional; defaults live in main.bicep.
 cp parameters/prod.bicepparam parameters/prod.local.bicepparam
 
 # Preview changes (no resources created)
@@ -258,7 +276,7 @@ cp terraform.tfvars.example terraform.tfvars
 # For local dev (no remote backend):
 terraform init -backend=false
 # For CI/CD or team use, set up remote backend first:
-#   ./scripts/bootstrap-backend.sh -s &lt;storage-account-name&gt;
+#   ./scripts/bootstrap-backend.sh -s &lt;storage-account-name&gt; -S &lt;subscription&gt;
 #   terraform init -backend-config="storage_account_name=&lt;name&gt;"
 
 terraform plan -out=tfplan    # Preview changes
@@ -307,9 +325,18 @@ az network nsg list --query "[].name" -o tsv</code></pre>
       <p>Assign RBAC roles to your team, set up CI/CD with Workload Identity Federation, and enable cost anomaly alerts. See the <a href="#day-1-checklist">Day-1 Checklist</a> below.</p>
       <details>
         <summary>Teardown commands (if needed)</summary>
-<pre><code># Remove all landing zone resources
-./scripts/teardown.sh --tool terraform --env nonprod --company yourcompany
-./scripts/teardown.sh --tool bicep --env nonprod --company yourcompany</code></pre>
+<pre><code># Use the same --env you deployed (prod or nonprod). Select that subscription first
+# (az account set); the script stops before any change if it is not the one named here.
+./scripts/teardown.sh --tool terraform --env prod --company yourcompany --subscription &lt;subscription&gt;
+./scripts/teardown.sh --tool bicep --env prod --company yourcompany --subscription &lt;subscription&gt;
+
+# By default, Bicep teardown deletes only the resource groups. To also remove
+# leftovers (policy assignments and their role assignments, the activity-log
+# diagnostic setting, budget, security contact), add the flag below to either
+# tool. Use it only on a subscription with no other workloads. Defender plans stay unless you add --reset-defender-plans.
+# The management group (mg-&lt;company&gt;) stays by default. After tearing down both prod and nonprod,
+# add --include-management-group to delete it. Subscriptions are never deleted.
+./scripts/teardown.sh --tool terraform --env prod --company yourcompany --subscription &lt;subscription&gt; --include-subscription-settings [--reset-defender-plans] [--include-management-group]</code></pre>
       </details>
     </div>
   </div>
@@ -490,7 +517,7 @@ az network nsg list --query "[].name" -o tsv</code></pre>
 
 <section class="landing-section alt-bg">
   <h2>Documentation</h2>
-  <p class="section-subtitle">Practical guides written for engineers, not consultants.</p>
+  <p class="section-subtitle">Practical guides written for engineers.</p>
   <div class="docs-grid">
     <a href="{{ '/docs/architecture' | relative_url }}" class="doc-card">
       <h3>Architecture Decisions</h3>
