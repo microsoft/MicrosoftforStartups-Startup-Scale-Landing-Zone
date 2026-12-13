@@ -11,7 +11,7 @@
   "deferred": {
     "agentAwareRepository": "https://github.com/ricmmartins/sslz",
     "agentAwareBranch": "main",
-    "agentAwareCommit": "e2a0b574795cb3fb61a2ccb0dfcbbd9b3507b48c",
+    "agentAwareCommit": "6f07e38d7a2be604884f804f79f71350b2d01344",
     "agentAwarePaths": [
       "agent/",
       ".github/agents/",
@@ -76,7 +76,7 @@
   "sync": {
     "sourceRepository": "https://github.com/ricmmartins/sslz",
     "sourceBranch": "main",
-    "sourceCommit": "e2a0b574795cb3fb61a2ccb0dfcbbd9b3507b48c",
+    "sourceCommit": "6f07e38d7a2be604884f804f79f71350b2d01344",
     "syncedAt": "2026-12-11",
     "manifest": ".github/official-publish.json",
     "publisher": "scripts/publish-official.sh"
