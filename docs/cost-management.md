@@ -9,7 +9,7 @@ description: "Budgets, reservations, and common cost mistakes"
 
 ## Budget Alerts
 
-Set these on both subscriptions immediately. Budget alerts are free and take 5 minutes to configure.
+Set these on both subscriptions immediately. Budget alerts are free and take 5 minutes to set up.
 
 ### Thresholds
 
@@ -22,7 +22,7 @@ Set these on both subscriptions immediately. Budget alerts are free and take 5 m
 
 ### Setting Your Initial Budget
 
-If you don't know your expected spend, set the budget at **2x your current monthly burn**. You'll get a 50% alert when you hit your actual expected spend, which is a good sanity check. Adjust after 2-3 months of data.
+If you don't know your expected spend, set the budget at **2x your current monthly burn**. You'll get a 50% alert when you reach your actual expected spend, which is a useful sanity check. Adjust after 2-3 months of data.
 
 ## Tagging Strategy
 
@@ -48,6 +48,27 @@ Enforced via Azure Policy (deny mode):
 Azure Policy can auto-inherit tags from resource groups to child resources. Deploy the built-in policy `Inherit a tag from the resource group` for `environment` and `team`. This way you only need to tag the resource group, and resources inside automatically get tagged.
 
 ## Common Startup Cost Mistakes
+
+### Defender plans on by default
+
+Both subscriptions, prod and non-prod, get two billed Defender for Cloud plans by default:
+
+| Plan | Sub-plan | Billed by | Approximate cost (see [security.md](security.md)) |
+|---|---|---|---|
+| Defender for Resource Manager (`Arm`) | `PerSubscription` | Subscription | ~$4/subscription/month |
+| Defender for Key Vault (`KeyVaults`) | `PerKeyVault` | Key Vault transactions | ~$0.02/10k transactions |
+
+Prod also turns on Defender for Servers P2 and Defender for Databases, which bill per protected server or database
+instance. Check current Azure pricing before deploying. To turn the plans off again after a teardown, use
+`./scripts/teardown.sh ... --reset-defender-plans`.
+
+### Defender for Storage opt-in
+
+SSLZ keeps the paid Defender for Storage V2 plan off by default in both Bicep and Terraform. The disabled path manages
+the subscription `StorageAccounts` pricing resource at `Free` without a paid subplan. Set
+`enableDefenderForStorage = true` or `enable_defender_for_storage = true` only after reviewing the workload need, the number of storage accounts in
+the subscription, and current Azure pricing. Because the plan is subscription-wide, future storage accounts can also
+affect cost after opt-in. Confirm the effective tier and budget impact in the target subscription after any approved opt-in.
 
 ### 1. Forgotten Dev Resources
 
@@ -81,7 +102,7 @@ resource autoShutdown 'Microsoft.DevTestLab/schedules@2018-09-15' = {
 - Azure SQL: S0 (~$15/month) for dev. S1 or elastic pool for prod.
 - Cosmos DB: Serverless for dev (pay per request). Autoscale provisioned for prod.
 - Azure Database for PostgreSQL: Burstable B1ms (~$13/month) for dev. General Purpose for prod.
-- Scale up is instant. Scale down requires no downtime for most services.
+- Scaling up is usually fast, and scaling down causes no downtime for most services. Check the service's tier-change behavior before you rely on it.
 
 ### 3. Not Using Reserved Instances
 
@@ -90,7 +111,7 @@ resource autoShutdown 'Microsoft.DevTestLab/schedules@2018-09-15' = {
 **The fix:**
 - After a workload runs for 3+ months and isn't going away, buy a **1-year reservation**
 - Typical savings: 30-40% on compute (VMs, AKS nodes, App Service plans)
-- Start with 1-year commitments only — don't lock into 3 years at your stage
+- Start with 1-year commitments only. Don't lock into 3 years at your stage.
 - Azure Advisor shows RI recommendations based on your actual usage
 
 | Resource | On-Demand (est.) | 1-Year RI (est.) | Savings |
@@ -107,7 +128,7 @@ resource autoShutdown 'Microsoft.DevTestLab/schedules@2018-09-15' = {
 - Non-prod: Standard SSD (E-series disks). 1/3 the cost of Premium.
 - Prod with low IOPS: Standard SSD is often sufficient.
 - Prod with high IOPS: Premium SSD or Ultra Disk.
-- Managed disks are billed whether the VM is running or not — right-size them.
+- Managed disks are billed whether the VM is running or not, so right-size them.
 
 ### 5. Ignoring Spot VMs
 
@@ -118,7 +139,7 @@ resource autoShutdown 'Microsoft.DevTestLab/schedules@2018-09-15' = {
 - Batch processing: Spot VMs or Spot node pools in AKS.
 - Dev/test environments: Spot VMs with `Deallocate` eviction policy.
 
-Setting `maxPrice: -1` (or `spot_max_price = -1` in Terraform) means "pay up to the current on-demand price." Azure will **only** evict the VM when it needs the capacity back for on-demand customers — never because of price fluctuations. This is the recommended default for most Spot workloads because it maximizes uptime while still getting the Spot discount (typically 60-90% off).
+Setting `maxPrice: -1` (or `spot_max_price = -1` in Terraform) means "pay up to the current on-demand price." Azure will **only** evict the VM when it needs the capacity back for on-demand customers, never because of price fluctuations. This is the recommended default for most Spot workloads because it maximizes uptime while keeping the Spot discount (typically 60-90% off).
 
 ```bicep
 resource vmss 'Microsoft.Compute/virtualMachineScaleSets@2024-03-01' = {
@@ -142,12 +163,12 @@ If you want to cap the price (e.g., only run when the Spot price is below $0.05/
 
 **The fix:**
 - Create your non-prod subscription as a Dev/Test subscription (or convert it)
-- Benefits: No Windows OS license charges on VMs, discounted rates on several services
+- Benefits: no Windows OS license charges on VMs, discounted rates on several services
 - Requires Visual Studio subscribers (most startups with MSDN/MPN have these)
 
 ## Automated Cost Reporting
 
-Budget alerts catch spikes, but you also need regular visibility into where money goes. Azure Cost Management provides built-in scheduled exports — no extra tooling required.
+Budget alerts catch spikes, but you also need regular visibility into where money goes. Azure Cost Management provides built-in scheduled exports, so no extra tooling is required.
 
 ### Set Up Cost Exports
 
@@ -186,7 +207,7 @@ az costmanagement export create \
 
 ### Cost Anomaly Alerts
 
-Azure Cost Management also supports **anomaly detection** (preview). Enable it to get automatic alerts when daily spend deviates significantly from the baseline — catches issues that fixed-threshold budget alerts miss.
+Azure Cost Management also supports **anomaly detection** (preview). Enable it to get automatic alerts when daily spend deviates significantly from the baseline. It catches issues that fixed-threshold budget alerts miss.
 
 **Cost Management** → **Cost alerts** → **Anomaly alerts** → Enable for each subscription.
 

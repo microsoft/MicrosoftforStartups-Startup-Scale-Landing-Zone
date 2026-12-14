@@ -9,7 +9,7 @@ description: "Why this layout, what we skipped, and when to revisit"
 
 ## Why This Layout
 
-This landing zone makes deliberate trade-offs: simplicity over completeness, speed over perfection. Every decision below is reversible. None of them will paint you into a corner.
+This landing zone trades completeness for simplicity and perfection for speed. Each decision below is designed to be revisited as you grow, though some (like subscription layout) take more work to change later than others.
 
 ## Management Groups
 
@@ -67,10 +67,10 @@ Add a second management group level when:
 
 The subscription is Azure's strongest isolation boundary. Separating prod from non-prod gives you:
 
-1. **Cost isolation for free** — No tagging gymnastics to figure out dev vs prod spend
-2. **RBAC without custom roles** — Developers get Contributor on non-prod, Reader on prod
-3. **Blast radius containment** — `az group delete` in dev can't touch prod
-4. **Quota isolation** — Non-prod experiments won't consume prod resource quotas
+1. **Cost isolation for free:** no tagging gymnastics to figure out dev vs prod spend
+2. **RBAC without custom roles:** developers get Contributor on non-prod, Reader on prod
+3. **Blast radius containment:** an `az group delete` in dev is scoped to the non-production subscription, so it does not reach production resources
+4. **Quota isolation:** non-prod experiments won't consume prod resource quotas
 
 ### ⚠️ One Workload Per Subscription
 
@@ -79,7 +79,7 @@ This layout assumes **one primary workload per subscription**. If you're deployi
 Why this matters:
 - **Resource groups are not isolation boundaries.** They don't provide separate RBAC inheritance, cost tracking, or policy scopes the way subscriptions do.
 - **Habits form early.** Once your team starts treating resource groups as workload boundaries, it becomes an embedded practice that's expensive to refactor later.
-- **Subscriptions are free.** Adding a subscription costs nothing — the overhead is only in CI/CD and RBAC setup, which takes an hour.
+- **Subscriptions have no base charge.** You pay for the resources inside them. The overhead is CI/CD, RBAC, and policy setup, which for a small team is often a matter of hours rather than days.
 
 If you find yourself adding a second workload, that's a [graduation signal](graduation-guide.md).
 
@@ -169,7 +169,7 @@ We assign a minimal set of policies at the subscription level:
 | Inherit tag: `team` from resource group | Modify | Auto-propagate team tag to child resources |
 | Allowed locations | Deny | Prevent accidental resource deployments to wrong regions |
 | Allowed locations for resource groups | Deny | Prevent resource group creation in wrong regions |
-| Deploy diagnostic settings for Activity Log | DeployIfNotExists | Ensure all control plane actions are logged |
+| Deploy diagnostic settings for Activity Log | DeployIfNotExists | Send Activity Log (control-plane) events to Log Analytics |
 
 ### Why Audit Mode for Security Benchmark?
 
@@ -231,7 +231,7 @@ If a Deny policy is blocking a critical deployment:
 
 ## Multi-Region and Disaster Recovery
 
-This landing zone deploys to a single region. That's intentional — multi-region adds significant complexity that most startups don't need on day one.
+This landing zone deploys to a single region. That's intentional: multi-region adds significant complexity that most startups don't need on day one.
 
 ### When to Go Multi-Region
 
@@ -242,7 +242,7 @@ This landing zone deploys to a single region. That's intentional — multi-regio
 
 ### How to Prepare Without Over-Engineering
 
-Even in a single region, you can prepare for a future multi-region expansion:
+A single-region deployment can still prepare for multi-region later:
 
 1. **Use paired regions:** Deploy to a region with a good pair (e.g., East US 2 + Central US). Azure prioritizes recovery for paired regions.
 2. **Avoid region-locked resources:** Don't hardcode region names. This landing zone uses a `location` parameter for a reason.

@@ -24,10 +24,10 @@ Azure App Service (Linux, P1v3)
 
 | Choice | Rationale |
 |---|---|
-| App Service over Container Apps | Simpler ops for a pure API workload. Deployment slots for zero-downtime deploys. Built-in autoscale. |
+| App Service over Container Apps | Simpler ops for a pure API workload. Deployment slots for low-downtime deploys. Built-in autoscale. |
 | API Management (Consumption) | Pay-per-call. Built-in rate limiting, API key management, and developer portal. No idle cost. |
 | Cosmos DB over SQL | Schema flexibility for an evolving API. Global distribution when you expand. Serverless tier for dev. |
-| Application Insights | Deep APM for API latency tracking. Distributed tracing. Dependency mapping. Smart detection for anomalies. |
+| Application Insights | APM for API latency tracking, distributed tracing, dependency mapping and smart anomaly detection. |
 
 ## Estimated Monthly Cost
 
@@ -45,7 +45,7 @@ Azure App Service (Linux, P1v3)
 
 ### API Versioning
 
-Use URL path versioning (`/v1/`, `/v2/`). It's the most visible and debuggable pattern. API Management handles routing different versions to different backends.
+Use URL path versioning (`/v1/`, `/v2/`). It is the most visible and easiest to debug. API Management routes each version to its own backend.
 
 ### Rate Limiting
 
@@ -63,20 +63,20 @@ Tier your API plans:
 ### Database Strategy
 
 - **Dev/Staging:** Cosmos DB Serverless (pay per request, $0 when idle)
-- **Prod:** Cosmos DB Autoscale (400-4000 RU/s) — scales with traffic, caps cost
+- **Prod:** Cosmos DB Autoscale (400-4000 RU/s), which scales with traffic and caps cost
 - **Partition key:** Choose based on your most common query pattern (usually `tenantId` or `userId`)
 
-### Zero-Downtime Deployments
+### Low-Downtime Deployments with Slots
 
 Use App Service deployment slots:
 1. Deploy new version to staging slot
 2. Run health checks / smoke tests against staging
-3. Swap staging ↔ production (instant, zero-downtime)
-4. If issues, swap back (instant rollback)
+3. Swap staging ↔ production (slot swaps are designed to avoid downtime when the app warms up cleanly and handles in-flight requests)
+4. If issues, swap back (fast rollback)
 
 ### Monitoring
 
-Application Insights gives you:
+Application Insights provides:
 - **Live Metrics:** Real-time request rate, failures, response time
 - **Application Map:** Visual dependency graph (API → DB → Cache)
 - **Failures:** Automatic exception grouping and impact analysis
@@ -91,6 +91,11 @@ Application Insights gives you:
 - An existing resource group (you must create this — the landing zone does not create application resource groups)
 - APIM publisher email and name for API Management configuration
 
+Create the resource group first, in the subscription where the workload will run (`az account show` prints the active one; switch with `az account set --subscription <ID>`). Bicep deploys to the active subscription. Terraform uses the `subscription_id` you set in `terraform.tfvars`, so keep the two the same:
+
+```bash
+az group create --name rg-mycompany-prod-app --location eastus2
+```
 ### Bicep
 
 ```bash
@@ -134,6 +139,22 @@ terraform apply
    curl https://app-<APP_NAME>-api-<ENV>-staging.azurewebsites.net/health
    ```
 
+## Local Terraform tests
+
+With Terraform 1.7 or later, run from `examples/api-first-startup/terraform`:
+
+```shell
+terraform init -backend=false
+terraform validate
+terraform test
+```
+
+The tests use a mock Azure provider and synthetic inputs, without Azure login or resource creation. They cover
+production staging and role assignments, Basic versus Premium hosting, serverless versus autoscale Cosmos settings,
+private access defaults, Redis metrics, caller overrides, and rejected inputs. Provider installation needs network
+access. These plan tests do not prove application health or connectivity to private services; that requires a
+separately reviewed network path and live postchecks.
+
 ## Teardown
 
 To destroy all resources created by this example:
@@ -157,4 +178,4 @@ cd examples/api-first-startup/terraform
 terraform destroy
 ```
 
-> **Note:** Cosmos DB accounts with `enablePurgeProtection` may remain in a soft-deleted state. API Management in Consumption tier may take a few minutes to fully deprovision.
+Terraform `prevent_destroy` guards protect the Cosmos DB account, SQL database and container, and Key Vault. Back up required data, then remove those lifecycle guards from the matching resources in `main.tf` before running `terraform destroy`; review the destroy plan first. Cosmos DB accounts with purge protection may remain soft-deleted, and API Management in Consumption tier may take a few minutes to deprovision.

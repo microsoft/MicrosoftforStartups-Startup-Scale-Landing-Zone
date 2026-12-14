@@ -21,6 +21,13 @@ override.tf.json
 # Bicep
 *.local.bicepparam
 
+# Startup agent generated plans and local parameters
+.sslz/generated/
+.sslz/remediation-state/
+.sslz/deployment-state/
+.sslz/validation/
+*.auto.tfvars.json
+
 # OS
 .DS_Store
 Thumbs.db
@@ -47,13 +54,21 @@ diagrams/output/*.svg
 
 # Secrets
 .env
-.env.*
-!.env.example
 *.pem
 *.key
+
+# Official repository additions (kept in sync by scripts/publish-official.sh)
+.env.*
+!.env.example
 *.pfx
 *.publishsettings
 
 # Local validation output
 .markdown-link-check.json
 validation-results/
+
+# Terminal demo: upstream helper, recordings and narration stay local
+demo/demo-magic.sh
+demo/*.cast
+demo/*.zip
+demo/tts-*/
