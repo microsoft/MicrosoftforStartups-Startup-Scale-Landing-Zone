@@ -11,7 +11,7 @@
   "deferred": {
     "agentAwareRepository": "https://github.com/ricmmartins/sslz",
     "agentAwareBranch": "main",
-    "agentAwareCommit": "6f07e38d7a2be604884f804f79f71350b2d01344",
+    "agentAwareCommit": "77165b75365497942479295b2f2db6d78c42c81d",
     "agentAwarePaths": [
       "agent/",
       ".github/agents/",
@@ -47,6 +47,7 @@
       "scripts/validate-agent-contracts.mjs",
       "scripts/validate-greenfield-journey.mjs",
       "tests/startup-*",
+      "tests/harness/",
       "tests/sslz-agent.mjs",
       "tests/website-launcher.mjs",
       "tests/greenfield-*",
@@ -76,8 +77,8 @@
   "sync": {
     "sourceRepository": "https://github.com/ricmmartins/sslz",
     "sourceBranch": "main",
-    "sourceCommit": "6f07e38d7a2be604884f804f79f71350b2d01344",
-    "syncedAt": "2026-12-11",
+    "sourceCommit": "77165b75365497942479295b2f2db6d78c42c81d",
+    "syncedAt": "2026-12-15",
     "manifest": ".github/official-publish.json",
     "publisher": "scripts/publish-official.sh"
   }

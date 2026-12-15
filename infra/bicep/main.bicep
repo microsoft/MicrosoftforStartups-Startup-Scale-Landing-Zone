@@ -63,7 +63,7 @@ param deployNetworking bool = true
 @description('VNet address space — must be a /16 CIDR block. Subnet layout assumes /16.')
 param vnetAddressPrefix string = environment == 'prod' ? '10.0.0.0/16' : '10.1.0.0/16'
 
-@description('Service delegation for the app subnet (e.g., Microsoft.Web/serverFarms for App Service, Microsoft.App/environments for Container Apps)')
+@description('Service delegation for the app subnet (e.g., Microsoft.Web/serverFarms for App Service, Microsoft.App/environments for Container Apps), or none for no delegation (AKS)')
 param appSubnetDelegation string = 'Microsoft.Web/serverFarms'
 
 @description('Explicit AKS ingress mode. not-applicable preserves the legacy subnet behavior when AKS is absent.')
@@ -85,8 +85,29 @@ param aksIngressSourcePrefixes string[] = []
 @description('Existing AKS NSG priorities that generated ingress rules must not collide with.')
 param aksIngressReservedNsgPriorities int[] = []
 
+@description('Ranges of a remote network reached over a VPN or peering (for example another cloud). The VirtualNetwork service tag includes them; when set, every NSG denies them and only remoteNetworkAllowedOutbound is allowed. Empty (the default) changes nothing.')
+param remoteNetworkPrefixes string[] = []
+
+@description('Reviewed outbound flows from the AKS subnet into the remote network, for example TCP 5432 to a database private IP (/32). Used only with remoteNetworkPrefixes.')
+param remoteNetworkAllowedOutbound remoteNetworkFlow[] = []
+
+// The same shape as modules/networking.bicep's remoteNetworkFlow (declared here, so main.bicep compiles without imports).
+@description('One reviewed outbound flow from the AKS subnet into the remote network')
+type remoteNetworkFlow = {
+  @description('Destination inside remoteNetworkPrefixes, for example a database private IP as /32')
+  destinationPrefix: string
+  @minValue(1)
+  @maxValue(65535)
+  port: int
+  protocol: 'Tcp' | 'Udp'
+}
+
 @description('Enable Defender for Servers P2 (recommended for prod)')
 param enableDefenderForServers bool = environment == 'prod'
+
+@description('Defender for Servers plan when enabled: P1 or P2')
+@allowed(['P1', 'P2'])
+param defenderForServersPlan string = 'P2'
 
 @description('Enable Defender for Containers (recommended if running AKS)')
 param enableDefenderForContainers bool = false
@@ -248,6 +269,8 @@ module networking 'modules/networking.bicep' = if (deployNetworking) {
     aksIngressHealthProbeSourcePrefix: aksIngressHealthProbeSourcePrefix
     aksIngressSourcePrefixes: aksIngressSourcePrefixes
     aksIngressReservedNsgPriorities: aksIngressReservedNsgPriorities
+    remoteNetworkPrefixes: remoteNetworkPrefixes
+    remoteNetworkAllowedOutbound: remoteNetworkAllowedOutbound
     includeContainerAppsSubnet: false
     tags: tags
   }
@@ -261,6 +284,7 @@ module defender 'modules/defender.bicep' = {
   name: 'deploy-defender-${uniqueString(subscription().id, companyName, environment, location, regionalAttemptSuffix)}'
   params: {
     enableDefenderForServers: enableDefenderForServers
+    defenderForServersPlan: defenderForServersPlan
     enableDefenderForContainers: enableDefenderForContainers
     enableDefenderForDatabases: enableDefenderForDatabases
     enableDefenderForKeyVault: enableDefenderForKeyVault
@@ -338,6 +362,8 @@ output vnetId string = deployNetworking ? networking!.outputs.vnetId : ''
 output vnetName string = deployNetworking ? networking!.outputs.vnetName : ''
 @description('Deterministic AKS ingress NSG rules emitted by the primary networking template')
 output aksIngressNsgRules array = deployNetworking ? networking!.outputs.aksIngressNsgRules : []
+@description('NSG rules for the remote network on the AKS subnet; empty unless remoteNetworkPrefixes is set')
+output remoteNetworkNsgRules array = deployNetworking ? networking!.outputs.remoteNetworkNsgRules : []
 @description('Whether the paid Defender for Storage V2 plan is enabled')
 output defenderForStorageEnabled bool = defender.outputs.defenderForStorageEnabled
 @description('Configured Defender for Storage pricing tier')
