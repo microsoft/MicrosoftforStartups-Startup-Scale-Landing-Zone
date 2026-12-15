@@ -202,6 +202,8 @@ module "networking" {
   aks_ingress_health_probe_source_prefix = var.aks_ingress_health_probe_source_prefix
   aks_ingress_source_prefixes            = var.aks_ingress_source_prefixes
   aks_ingress_reserved_nsg_priorities    = var.aks_ingress_reserved_nsg_priorities
+  remote_network_prefixes                = var.remote_network_prefixes
+  remote_network_allowed_outbound        = var.remote_network_allowed_outbound
   include_container_apps_subnet          = false
   tags                                   = local.tags
 }
@@ -255,6 +257,7 @@ module "security" {
   subscription_id                = var.subscription_id
   security_contact_email         = var.security_contact_email
   enable_defender_for_servers    = local.enable_defender_for_servers
+  defender_for_servers_plan      = var.defender_for_servers_plan
   enable_defender_for_containers = var.enable_defender_for_containers
   enable_defender_for_databases  = local.enable_defender_for_databases
   enable_defender_for_key_vault  = var.enable_defender_for_key_vault

@@ -21,11 +21,13 @@ override.tf.json
 # Bicep
 *.local.bicepparam
 
-# Startup agent generated plans and local parameters
+# Generated plans and local state
 .sslz/generated/
 .sslz/remediation-state/
 .sslz/deployment-state/
 .sslz/validation/
+# Local files with real tenant and subscription IDs; never committed
+.sslz/private/
 *.auto.tfvars.json
 
 # OS

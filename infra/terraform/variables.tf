@@ -8,7 +8,7 @@ variable "subscription_id" {
 }
 
 variable "resource_provider_registrations" {
-  description = "AzureRM automatic resource provider registration mode. Manual deployments preserve the AzureRM v4 legacy behavior; approved agent plans set none."
+  description = "AzureRM automatic resource provider registration mode. Manual deployments preserve the AzureRM v4 legacy behavior; set none when the providers are already registered."
   type        = string
   default     = "legacy"
   validation {
@@ -18,7 +18,7 @@ variable "resource_provider_registrations" {
 }
 
 variable "resource_providers_to_register" {
-  description = "Additional Azure resource providers to register automatically. Approved agent plans require an empty list."
+  description = "Additional Azure resource providers to register automatically. Leave empty unless a deployment needs a provider registered here."
   type        = list(string)
   default     = []
 }
@@ -140,7 +140,7 @@ variable "vnet_address_prefix" {
 }
 
 variable "app_subnet_delegation" {
-  description = "Service delegation for the app subnet (e.g., Microsoft.Web/serverFarms for App Service, Microsoft.App/environments for Container Apps)"
+  description = "Service delegation for the app subnet (e.g., Microsoft.Web/serverFarms for App Service, Microsoft.App/environments for Container Apps), or none for no delegation (AKS)"
   type        = string
   default     = "Microsoft.Web/serverFarms"
 }
@@ -185,6 +185,36 @@ variable "aks_ingress_reserved_nsg_priorities" {
   default     = []
 }
 
+variable "remote_network_prefixes" {
+  description = "Ranges of a remote network reached over a VPN or peering, such as another cloud. The VirtualNetwork service tag includes them, so when set every NSG denies them and only remote_network_allowed_outbound is allowed. Empty (the default) adds no rules."
+  type        = list(string)
+  default     = []
+  validation {
+    condition = (
+      length(distinct(var.remote_network_prefixes)) == length(var.remote_network_prefixes) &&
+      alltrue([for prefix in var.remote_network_prefixes : can(cidrhost(prefix, 0)) && can(regex("^[0-9.]+/[0-9]+$", prefix))])
+    )
+    error_message = "remote_network_prefixes must be unique IPv4 CIDR prefixes."
+  }
+}
+
+variable "remote_network_allowed_outbound" {
+  description = "Reviewed outbound flows from the AKS subnet into the remote network: destination_prefix, port and protocol (Tcp or Udp). Requires remote_network_prefixes."
+  type = list(object({
+    destination_prefix = string
+    port               = number
+    protocol           = string
+  }))
+  default = []
+  validation {
+    condition = length(var.remote_network_allowed_outbound) <= 50 && alltrue([
+      for flow in var.remote_network_allowed_outbound :
+      can(cidrhost(flow.destination_prefix, 0)) && flow.port == floor(flow.port) && flow.port >= 1 && flow.port <= 65535 && contains(["Tcp", "Udp"], flow.protocol)
+    ])
+    error_message = "remote_network_allowed_outbound takes at most 50 flows, each a CIDR destination, a port from 1 to 65535 and Tcp or Udp."
+  }
+}
+
 variable "monthly_budget_amount" {
   description = "Monthly budget amount in USD"
   type        = number
@@ -225,6 +255,16 @@ variable "enable_defender_for_servers" {
   description = "Enable Defender for Servers P2 (recommended for prod)"
   type        = bool
   default     = null
+}
+
+variable "defender_for_servers_plan" {
+  description = "Defender for Servers plan when enabled: P1 or P2"
+  type        = string
+  default     = "P2"
+  validation {
+    condition     = contains(["P1", "P2"], var.defender_for_servers_plan)
+    error_message = "defender_for_servers_plan must be P1 or P2."
+  }
 }
 
 variable "enable_defender_for_containers" {
